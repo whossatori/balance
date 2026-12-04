@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0c">
+  <meta name="description" content="Find the balance point of five silhouettes. A fresh puzzle every day at midnight UTC.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Balance Point">
+  <meta property="og:description" content="Find the balance point of five silhouettes. A fresh puzzle every day at midnight UTC.">
+  <meta property="og:url" content="https://balance.satos.cc/">
+  <meta property="og:image" content="https://balance.satos.cc/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Balance Point. A silhouette of a teapot balances on a small triangular stand.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Balance Point">
+  <meta name="twitter:description" content="Five silhouettes. Find where they balance.">
+  <meta name="twitter:image" content="https://balance.satos.cc/social.png">
+  <link rel="canonical" href="https://balance.satos.cc/">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.mjs"></script>
+  <title>Balance Point</title>
+</head>
+<body>
+  <main class="workspace">
+    <div class="outside">
+      <a class="home" href="https://satos.cc/"><span aria-hidden="true">↖</span> satos.cc</a>
+      <span id="outside-status">Daily puzzle</span>
+    </div>
+
+    <article class="window" id="window">
+      <header class="titlebar">
+        <div class="window-label">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M8 18l4-7 4 7z"/></svg>
+          <span>balance</span>
+        </div>
+        <div class="window-tools">
+          <button class="tool-button" type="button" id="sound" aria-pressed="false" aria-label="Sound"
+            title="Toggle sound">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="sound-wave" d="M16 9a4 4 0 0 1 0 6m2.5-8a7 7 0 0 1 0 10"/><path id="sound-cross" d="m17 10 4 4m0-4-4 4"/></svg>
+            <span id="sound-label">Sound off</span>
+          </button>
+          <button class="tool-button" type="button" id="help" aria-label="How to play" title="How to play">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M10 9a2.1 2.1 0 0 1 4 1c0 1.5-2 2-2 3m0 3h.01"/></svg>
+            <span>How to play</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="window-body">
+        <header class="game-header">
+          <div>
+            <h1>Balance Point</h1>
+            <p id="game-label" class="mono"></p>
+          </div>
+          <div class="mode" role="group" aria-label="Game mode">
+            <button type="button" id="daily" aria-pressed="true">Daily</button>
+            <button type="button" id="unlimited" aria-pressed="false">Unlimited</button>
+          </div>
+        </header>
+
+        <div class="console">
+          <div class="console-head mono">
+            <span id="round-label">Round 1 / 5</span>
+            <ol class="rounds" id="rounds" aria-label="Round scores"></ol>
+          </div>
+
+          <div class="playfield" id="playfield">
+            <div class="stage" id="stage" role="slider" tabindex="0" aria-label="Stand position"
+              aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-orientation="horizontal"
+              aria-describedby="controls">
+              <svg id="diagram" viewBox="0 0 640 315" aria-hidden="true">
+                <defs>
+                  <pattern id="ticks" width="16" height="7" patternUnits="userSpaceOnUse">
+                    <path d="M0 0v6" class="ruler-tick"/>
+                  </pattern>
+                </defs>
+                <path class="ground" d="M0 275h640"/>
+                <rect x="0" y="276" width="640" height="7" fill="url(#ticks)"/>
+                <path id="guide" class="guide"/>
+                <path id="support-rail" class="support-rail"/>
+                <g id="stand">
+                  <path id="fulcrum" class="fulcrum"/>
+                  <path class="stand-marker" d="M-13 288l-4 3 4 3m26-6 4 3-4 3M0 288v6"/>
+                </g>
+                <path id="shape" class="shape" fill-rule="evenodd"/>
+                <g id="reveal" hidden>
+                  <line id="centre-line" class="centre-line" y2="275"/>
+                  <circle id="centre-dot" class="centre-dot" r="4"/>
+                </g>
+              </svg>
+            </div>
+            <section class="results" id="results" aria-labelledby="result-title" hidden>
+              <h2 id="result-title" tabindex="-1">Final score</h2>
+              <p class="total"><span id="final-score">0</span><span> / 500</span></p>
+              <ol id="result-scores" class="result-scores" aria-label="Scores by round"></ol>
+            </section>
+          </div>
+
+          <div class="action-row">
+            <div class="feedback" id="feedback">
+              <span id="status">Find where it balances.</span>
+              <span id="controls" class="mono">
+                <span class="pointer-hint">Drag or tap to move the stand</span>
+                <span class="keyboard-hint"><kbd>←</kbd> <kbd>→</kbd> to move · <kbd>↵</kbd> to lock</span>
+              </span>
+              <span id="round-detail" class="mono" hidden></span>
+            </div>
+            <div class="action-buttons">
+              <button id="copy" type="button" class="secondary" hidden>Copy result</button>
+              <button id="action" type="button" class="primary">Lock in</button>
+            </div>
+          </div>
+        </div>
+
+        <footer class="game-footer" aria-label="Statistics">
+          <dl id="daily-stats" class="stats">
+            <div><dt>Streak</dt><dd id="streak">0</dd></div>
+            <div><dt>Best streak</dt><dd id="best-streak">0</dd></div>
+            <div><dt>Played</dt><dd id="played">0</dd></div>
+            <div><dt>Avg score</dt><dd id="average">0</dd></div>
+            <div><dt>Best score</dt><dd id="best-score">0</dd></div>
+          </dl>
+          <dl id="unlimited-stats" class="stats" hidden>
+            <div><dt>Unlimited best</dt><dd id="unlimited-best">0</dd></div>
+          </dl>
+          <div id="reset" class="reset"><span>Next daily</span><time id="countdown" class="mono">00:00:00</time></div>
+        </footer>
+      </div>
+    </article>
+    <p id="storage-note" class="storage-note" hidden>Progress can be saved only while this tab stays open.</p>
+    <p class="sr-only" id="announcement" role="status"></p>
+  </main>
+
+  <dialog id="how-to" aria-labelledby="help-title">
+    <form method="dialog">
+      <header><h2 id="help-title">How to play</h2><button class="tool-button" aria-label="Close help">×</button></header>
+      <p>Find the balance point of five silhouettes. Each one has a uniform weight across its area, with any cutouts removed.</p>
+      <ol>
+        <li>Drag the stand or tap where you want it. Use <kbd>←</kbd> and <kbd>→</kbd> for fine moves, or hold <kbd>Shift</kbd> for larger steps.</li>
+        <li>Choose <strong>Lock in</strong> or press <kbd>Enter</kbd> to release the shape. The pink dot marks its centre of mass.</li>
+        <li>A miss of 1.5% or less earns 100 points. Up to 3% wobbles and holds. Larger misses tip the shape.</li>
+      </ol>
+      <p>Daily gives you one attempt and resets at midnight UTC. Unlimited has its own best score.</p>
+      <button class="primary" autofocus>Back to game</button>
+    </form>
+  </dialog>
+
+  <dialog id="share-dialog" aria-labelledby="share-title">
+    <form method="dialog">
+      <header><h2 id="share-title">Share your result</h2><button class="tool-button" aria-label="Close share dialog">×</button></header>
+      <label for="share-text">Select and copy this result.</label>
+      <textarea id="share-text" rows="4" readonly></textarea>
+      <button class="primary">Back to game</button>
+    </form>
+  </dialog>
+</body>
+</html>
