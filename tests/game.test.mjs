@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DAY, GROUND, ROUNDS, STAGE, centroid, prepare, pointsFor, measure, dailyGame, dayOffset,
+  DAY, GROUND, ROUNDS, STAGE, centroid, prepare, undersideAt, pointsFor, measure, dailyGame, dayOffset,
   utcDate, nextMidnight, unlimitedGame, seedText, readSeed, dailyStats,
 } from '../public/game.mjs';
-import { groundAngle, releaseMotion, rotate } from '../public/motion.mjs';
+import { releaseMotion, posePoint } from '../public/motion.mjs';
 import { SHAPES } from '../public/shapes.mjs';
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
@@ -28,6 +28,12 @@ test('an off-centre hole subtracts its area and moments in either winding', () =
   const mirrored = [square, hole].map(ring => ring.map(([x, y]) => [10 - x, y]));
   close(centroid(mirrored).x, 10 - expected.x);
   close(centroid(mirrored).y, expected.y);
+});
+
+test('the stand meets the lowest edge, follows slopes and reaches into a gap', () => {
+  const outline = [[0, 0], [10, 0], [10, 12], [7, 12], [7, 5], [3, 5], [0, 8]];
+  const board = { rings: [outline], left: 0, right: 10 };
+  assert.deepEqual([0, 1.5, 3, 5, 7, 8, 10].map(x => undersideAt(board, x)), [8, 6.5, 5, 5, 12, 12, 12]);
 });
 
 test('specified score table and outcome boundaries', () => {
@@ -174,20 +180,25 @@ for (const shape of SHAPES) {
       const stageLeft = (STAGE.width - STAGE.mobileWidth) / 2;
       for (let i = 0; i <= 40; i++) {
         const stand = board.left + (board.width * i) / 40;
+        const pointOfContact = [stand, undersideAt(board, stand)];
+        assert.ok(edges(board.rings[0]).some(([a, b]) =>
+          Math.abs(cross(a, b, pointOfContact)) < epsilon && within(a, b, pointOfContact)),
+        'stand tip must touch the actual silhouette');
         const { outcome } = measure(board, stand);
         const motion = releaseMotion(board, stand, outcome);
         if (outcome === 'tip') {
-          const angle = groundAngle(board, stand);
-          assert.equal(Math.sign(angle), Math.sign(board.centre.x - stand));
-          const low = Math.max(...board.rings[0].map(point => rotate(point, stand, board.pivot, angle)[1]));
+          assert.equal(Math.sign(motion.end.angle), Math.sign(board.centre.x - stand));
+          const low = Math.max(...board.rings[0].map(point => posePoint(point, stand, pointOfContact[1], motion.end)[1]));
           close(low, GROUND, 1e-5);
+        } else {
+          assert.deepEqual(posePoint(pointOfContact, stand, pointOfContact[1], motion.end), pointOfContact);
         }
         for (let sample = 0; sample <= 16; sample++) {
-          const angle = sample === 16 ? motion.end : motion.at(sample / 16);
+          const pose = sample === 16 ? motion.end : motion.at(sample / 16);
           for (const point of board.rings[0]) {
-            const [x, y] = rotate(point, stand, board.pivot, angle);
+            const [x, y] = posePoint(point, stand, pointOfContact[1], pose);
             assert.ok(x >= stageLeft && x <= STAGE.width - stageLeft && y >= 0 && y <= GROUND + epsilon,
-              `Point ${x}, ${y} leaves stage at stand ${stand} and angle ${angle}`);
+              `Point ${x}, ${y} leaves stage at stand ${stand} and angle ${pose.angle}`);
           }
         }
       }

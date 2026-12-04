@@ -10,7 +10,7 @@ From the Balance Point repository root, start a static server and open [localhos
 python -m http.server 8765 --bind 127.0.0.1 --directory public
 ```
 
-Move the stand by tapping, dragging, or pressing Left/Right. Hold Shift for larger steps. Enter locks the stand, then advances once the score appears. Progress and stats live in the current browser profile. If storage is unavailable, the game falls back to memory for that tab.
+Move the stand by tapping, dragging, or pressing Left/Right. The tip follows the lowest edge of the silhouette. Hold Shift for larger steps. Enter locks the stand, then advances once the score appears. Turn on sound for movement ticks and lock-in feedback. Progress and stats live in the current browser profile. If storage is unavailable, the game falls back to memory for that tab.
 
 ## Test
 

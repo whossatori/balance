@@ -1,8 +1,8 @@
 import {
-  ROUNDS, STAGE, GROUND, clamp, prepare, measure, utcDate, nextMidnight,
+  ROUNDS, STAGE, GROUND, clamp, prepare, undersideAt, measure, utcDate, nextMidnight,
   dailyGame, unlimitedGame, newSeed, readSeed, seedText, dailyStats, totalScore,
 } from './game.mjs';
-import { releaseMotion, rotate } from './motion.mjs';
+import { releaseMotion, posePoint } from './motion.mjs';
 import { openStorage } from './storage.mjs';
 
 const $ = id => document.getElementById(id);
@@ -11,9 +11,9 @@ const diagram = $('diagram');
 const outline = $('shape');
 const standGraphic = $('stand');
 const action = $('action');
-const windowCard = $('window');
+const workspace = $('workspace');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const narrow = matchMedia('(max-width: 559px)');
+const narrow = matchMedia('(max-width: 699px)');
 const dateLabel = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
 });
@@ -34,11 +34,13 @@ let daily = loadDay(date);
 let unlimited = shared ? createUnlimited(shared) : null;
 let geometry;
 let stand;
+let supportY;
 let pointer = null;
 let view = 0;
 let pending = false;
 let sound = false;
 let audio;
+let lastMovementSound = -Infinity;
 
 function loadDay(day) {
   const puzzles = dayCache.get(day) ?? dailyGame(day).map(prepare);
@@ -76,18 +78,20 @@ function setViewBox() {
 }
 
 function paintStand() {
+  supportY = undersideAt(geometry, stand);
   standGraphic.setAttribute('transform', `translate(${stand} 0)`);
+  const arrowBase = supportY + 12;
+  $('fulcrum').setAttribute('d', `M0 ${supportY}L7 ${arrowBase}H-7Z`);
+  $('fulcrum-stem').setAttribute('d', `M0 ${arrowBase}V${GROUND}`);
   stage.setAttribute('aria-valuenow', String(Math.round(100 * (stand - geometry.left) / geometry.width)));
 }
 
-function paintAngle(angle) {
-  const transform = `rotate(${angle * 180 / Math.PI} ${stand} ${geometry.pivot})`;
-  outline.setAttribute('transform', transform);
-  $('support-rail').setAttribute('transform', transform);
+function paintPose({ angle, drop }) {
+  outline.setAttribute('transform', `translate(0 ${drop}) rotate(${angle * 180 / Math.PI} ${stand} ${supportY})`);
 }
 
-function displayCentre(angle) {
-  const [x, y] = rotate([geometry.centre.x, geometry.centre.y], stand, geometry.pivot, angle);
+function displayCentre(pose) {
+  const [x, y] = posePoint([geometry.centre.x, geometry.centre.y], stand, supportY, pose);
   $('centre-line').setAttribute('x1', x);
   $('centre-line').setAttribute('x2', x);
   $('centre-line').setAttribute('y1', y);
@@ -133,8 +137,8 @@ function render({ animate = false, focus = false } = {}) {
   $('daily-stats').hidden = !isDaily;
   $('unlimited-stats').hidden = isDaily;
   $('reset').hidden = !isDaily;
-  $('game-label').textContent = isDaily ? `${displayDate(date)} · UTC` : 'A shuffled deck of silhouettes';
-  $('outside-status').textContent = isDaily ? 'Daily puzzle' : 'Unlimited';
+  $('game-label').textContent = isDaily ? `${displayDate(date)} · UTC` : 'Shuffled deck';
+  workspace.dataset.tone = finished ? '1' : String(index + 1);
   $('round-label').textContent = finished ? 'Game complete' : `Round ${index + 1} / ${ROUNDS}`;
   $('stage').hidden = finished;
   $('results').hidden = !finished;
@@ -165,13 +169,9 @@ function render({ animate = false, focus = false } = {}) {
   stage.tabIndex = game.review ? -1 : 0;
   stand = game.review ? game.rounds[index].stand : STAGE.width / 2;
   outline.setAttribute('d', geometry.path);
-  const wing = clamp((GROUND - geometry.pivot) / 3, 6, 12);
-  $('fulcrum').setAttribute('d', `M0 ${geometry.pivot}L${wing} ${GROUND}H${-wing}Z`);
-  $('guide').setAttribute('d', `M${geometry.left} 291H${geometry.right}`);
-  $('support-rail').setAttribute('d', `M${geometry.left} ${geometry.pivot}H${geometry.right}`);
-  $('support-rail').classList.toggle('released', game.review && game.rounds[index].outcome === 'tip');
+  $('guide').setAttribute('d', `M${geometry.left} 293v8m0-4H${geometry.right}m0-4v8`);
   paintStand();
-  paintAngle(0);
+  paintPose({ angle: 0, drop: 0 });
   if (game.review) {
     const round = game.rounds[index];
     const motion = releaseMotion(geometry, stand, round.outcome);
@@ -181,7 +181,7 @@ function render({ animate = false, focus = false } = {}) {
       action.setAttribute('aria-disabled', 'true');
       playMotion(motion, round, index);
     } else {
-      paintAngle(motion.end);
+      paintPose(motion.end);
       showRound(round, index, motion.end, false);
     }
   } else {
@@ -196,7 +196,7 @@ function playMotion(motion, round, index) {
   function frame(now) {
     if (view !== rendered) return;
     const progress = reduced.matches ? 1 : Math.min(1, (now - start) / motion.duration);
-    paintAngle(progress === 1 ? motion.end : motion.at(progress));
+    paintPose(progress === 1 ? motion.end : motion.at(progress));
     if (progress < 1) requestAnimationFrame(frame);
     else showRound(round, index, motion.end, true);
   }
@@ -216,8 +216,8 @@ function countUp(element, points, duration) {
   requestAnimationFrame(frame);
 }
 
-function showRound(round, index, angle, animate) {
-  displayCentre(angle);
+function showRound(round, index, pose, animate) {
+  displayCentre(pose);
   const message = { level: 'Balanced', wobble: 'Wobbled and held', tip: 'Tipped' }[round.outcome];
   $('status').textContent = message;
   const points = document.createElement('strong');
@@ -327,8 +327,11 @@ async function takeAction() {
 }
 
 function moveTo(x) {
-  stand = clamp(x, geometry.left, geometry.right);
+  const next = clamp(x, geometry.left, geometry.right);
+  if (Math.abs(next - stand) < 0.01) return;
+  stand = next;
   paintStand();
+  playMovementSound();
 }
 
 function movePointer(event) {
@@ -340,8 +343,6 @@ function movePointer(event) {
 
 stage.addEventListener('pointerdown', event => {
   if (pointer !== null || !event.isPrimary || event.button !== 0 || current().review || pending) return;
-  clearTilt();
-  windowCard.classList.add('steady');
   pointer = event.pointerId;
   stage.setPointerCapture(pointer);
   stage.classList.add('dragging');
@@ -370,7 +371,7 @@ document.addEventListener('keydown', event => {
     if (!event.repeat) takeAction();
   }
   if (stage.hidden || current().review || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-  if (event.target !== stage && event.target.closest?.('button, a, textarea')) return;
+  if (event.target !== stage && event.target !== action && event.target.closest?.('button, a, textarea')) return;
   event.preventDefault();
   const step = geometry.width * (event.shiftKey ? 0.05 : 0.01);
   if (event.key === 'Home') moveTo(geometry.left);
@@ -378,41 +379,33 @@ document.addEventListener('keydown', event => {
   else moveTo(stand + (event.key === 'ArrowLeft' ? -step : step));
 });
 
-function clearTilt() {
-  windowCard.style.removeProperty('--tilt-x');
-  windowCard.style.removeProperty('--tilt-y');
+function playTone(frequency, time, duration, peak, type = 'sine') {
+  const tone = audio.createOscillator();
+  const volume = audio.createGain();
+  tone.type = type;
+  tone.frequency.value = frequency;
+  volume.gain.setValueAtTime(0.0001, time);
+  volume.gain.exponentialRampToValueAtTime(peak, time + Math.min(0.012, duration / 4));
+  volume.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+  tone.connect(volume).connect(audio.destination);
+  tone.start(time);
+  tone.stop(time + duration + 0.01);
 }
 
-windowCard.addEventListener('pointermove', event => {
-  if (pointer !== null || reduced.matches || event.pointerType !== 'mouse') return;
-  if (event.target.closest('.playfield')) {
-    windowCard.classList.add('steady');
-    clearTilt();
-    return;
-  }
-  windowCard.classList.remove('steady');
-  const rect = windowCard.getBoundingClientRect();
-  windowCard.style.setProperty('--tilt-x', `${(0.5 - (event.clientY - rect.top) / rect.height) * 2.6}deg`);
-  windowCard.style.setProperty('--tilt-y', `${((event.clientX - rect.left) / rect.width - 0.5) * 2.6}deg`);
-});
-windowCard.addEventListener('pointerleave', clearTilt);
+function playMovementSound() {
+  if (!sound || audio?.state !== 'running') return;
+  const now = audio.currentTime;
+  if (now - lastMovementSound < 0.045) return;
+  lastMovementSound = now;
+  const position = (stand - geometry.left) / geometry.width;
+  playTone(440 + 150 * position, now, 0.03, 0.025, 'triangle');
+}
 
 function playSound(outcome) {
   if (!sound || !audio || audio.state !== 'running') return;
   const start = audio.currentTime;
   const frequencies = outcome === 'level' ? [390, 587] : outcome === 'wobble' ? [320, 430] : [260, 180];
-  frequencies.forEach((frequency, i) => {
-    const time = start + i * 0.075;
-    const tone = audio.createOscillator();
-    const volume = audio.createGain();
-    tone.frequency.value = frequency;
-    volume.gain.setValueAtTime(0.0001, time);
-    volume.gain.exponentialRampToValueAtTime(0.055, time + 0.012);
-    volume.gain.exponentialRampToValueAtTime(0.0001, time + 0.14);
-    tone.connect(volume).connect(audio.destination);
-    tone.start(time);
-    tone.stop(time + 0.15);
-  });
+  frequencies.forEach((frequency, i) => playTone(frequency, start + i * 0.075, 0.14, 0.055));
 }
 
 $('sound').addEventListener('click', async () => {

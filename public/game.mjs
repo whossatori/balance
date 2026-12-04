@@ -54,17 +54,31 @@ export function prepare({ shape, mirrored }) {
   const maxY = Math.max(...ys);
   const scale = Math.min(318 / (maxX - minX), 176 / (maxY - Math.min(...ys)));
   const width = (maxX - minX) * scale;
-  const pivot = GROUND - Math.min(44, width * 0.22);
+  const base = GROUND - Math.min(44, width * 0.22);
   const rings = shape.rings.map(ring => ring.map(([x, y]) => [
     STAGE.width / 2 + (mirrored ? -1 : 1) * (x - (minX + maxX) / 2) * scale,
-    pivot + (y - maxY) * scale,
+    base + (y - maxY) * scale,
   ]));
   return {
-    rings, width, pivot, centre: centroid(rings),
+    rings, width, centre: centroid(rings),
     left: (STAGE.width - width) / 2,
     right: (STAGE.width + width) / 2,
     path: rings.map(ring => `M${ring.map(point => point.join(',')).join('L')}Z`).join(' '),
   };
+}
+
+export function undersideAt(geometry, stand) {
+  const [outline] = geometry.rings;
+  const x = clamp(stand, geometry.left, geometry.right);
+  let lowest = -Infinity;
+  for (let i = 0; i < outline.length; i++) {
+    const [ax, ay] = outline[i];
+    const [bx, by] = outline[(i + 1) % outline.length];
+    if (x < Math.min(ax, bx) - 1e-8 || x > Math.max(ax, bx) + 1e-8) continue;
+    const y = ax === bx ? Math.max(ay, by) : ay + (by - ay) * clamp((x - ax) / (bx - ax), 0, 1);
+    lowest = Math.max(lowest, y);
+  }
+  return lowest;
 }
 
 export function pointsFor(miss) {
